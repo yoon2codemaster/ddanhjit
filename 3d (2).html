@@ -1,0 +1,2214 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>눈치 백단! 수업 시간 생존기 3D</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Three.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --font-apple: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+      --glass-bg: rgba(255, 255, 255, 0.34);
+      --glass-border: rgba(255, 255, 255, 0.72);
+      --glass-shadow:
+        0 18px 44px rgba(15, 23, 42, 0.16),
+        0 4px 12px rgba(15, 23, 42, 0.08),
+        inset 0 1px 1px rgba(255, 255, 255, 0.88),
+        inset 0 -1px 1px rgba(255, 255, 255, 0.25);
+      --text-primary: #0f172a;
+      --text-secondary: rgba(15, 23, 42, 0.68);
+      --accent-blue: #007aff;
+      --accent-mint: #10b981;
+      --accent-amber: #f59e0b;
+      --accent-coral: #ff3b30;
+      --spring: cubic-bezier(0.22, 1, 0.36, 1);
+      --bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      font-family: var(--font-apple);
+      color: var(--text-primary);
+      background: #d7e5f5;
+    }
+
+    #sceneCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 0;
+    }
+
+    .sleep-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background: radial-gradient(circle at 50% 55%, rgba(255, 214, 153, 0.12), rgba(15, 23, 42, 0.62));
+      backdrop-filter: blur(0px);
+      -webkit-backdrop-filter: blur(0px);
+      opacity: 0;
+      transition: opacity 0.45s var(--spring), backdrop-filter 0.45s var(--spring);
+    }
+    .sleep-overlay.active {
+      opacity: 1;
+      backdrop-filter: blur(5.5px);
+      -webkit-backdrop-filter: blur(5.5px);
+    }
+
+    .eyelid {
+      position: fixed;
+      left: -10%;
+      width: 120%;
+      height: 58vh;
+      z-index: 1;
+      pointer-events: none;
+      background: #0b1120;
+      transition: transform 0.22s var(--spring);
+    }
+    .eyelid-top {
+      top: 0;
+      border-bottom-left-radius: 50% 42%;
+      border-bottom-right-radius: 50% 42%;
+      transform: translateY(-102%);
+    }
+    .eyelid-bottom {
+      bottom: 0;
+      border-top-left-radius: 50% 42%;
+      border-top-right-radius: 50% 42%;
+      transform: translateY(102%);
+    }
+
+    .liquid-glass {
+      background: var(--glass-bg);
+      backdrop-filter: blur(28px) saturate(180%);
+      -webkit-backdrop-filter: blur(28px) saturate(180%);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-shadow);
+    }
+
+    .glass-chip {
+      background: rgba(255, 255, 255, 0.52);
+      backdrop-filter: blur(18px) saturate(180%);
+      -webkit-backdrop-filter: blur(18px) saturate(180%);
+      border: 1px solid rgba(255, 255, 255, 0.82);
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+      border-radius: 999px;
+    }
+
+    .hud-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: clamp(10px, 2vh, 18px) clamp(12px, 3vw, 22px);
+      max-width: 700px;
+      margin: 0 auto;
+    }
+    .hud-layer > * { pointer-events: auto; }
+
+    .top-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      pointer-events: none;
+    }
+
+    .header {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 13px;
+      border-radius: 22px;
+    }
+
+    .brand { display: flex; flex-direction: column; min-width: 0; }
+    .brand-title { font-size: clamp(0.96rem, 3vw, 1.15rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; white-space: nowrap; }
+    .brand-sub { font-size: 0.66rem; font-weight: 600; color: var(--text-secondary); white-space: nowrap; }
+
+    .hud-group { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .hud-pill { padding: 4px 9px; display: flex; flex-direction: column; align-items: center; line-height: 1.05; min-width: 44px; }
+    .hud-label { font-size: 0.56rem; font-weight: 700; color: var(--text-secondary); }
+    .hud-value { font-size: 0.84rem; font-weight: 800; font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .hud-pill.best .hud-value { color: #d97706; }
+    .hud-pill.combo .hud-value { color: var(--accent-blue); }
+
+    .sound-btn {
+      width: 34px; height: 34px;
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.56);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+      font-size: 0.96rem;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      transition: transform 0.18s var(--bounce);
+    }
+    .sound-btn:active { transform: scale(0.9); }
+
+    .view-btn {
+      height: 34px;
+      padding: 0 11px;
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.58);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+      font-family: inherit;
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: var(--text-primary);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: transform 0.18s var(--bounce);
+    }
+    .view-btn:active { transform: scale(0.92); }
+
+    .motion-chip-row {
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+      min-height: 28px;
+    }
+    .motion-chip {
+      padding: 5px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.78);
+      backdrop-filter: blur(18px) saturate(180%);
+      -webkit-backdrop-filter: blur(18px) saturate(180%);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: #1e293b;
+      opacity: 0;
+      transform: translateY(8px) scale(0.94);
+      transition: opacity 0.22s var(--spring), transform 0.22s var(--spring);
+    }
+    .motion-chip.show {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .status-row {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+      flex-wrap: wrap;
+    }
+
+    .status-pill {
+      padding: 6px 16px;
+      border-radius: 999px;
+      font-size: clamp(0.82rem, 2.7vw, 0.92rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      backdrop-filter: blur(22px) saturate(190%);
+      -webkit-backdrop-filter: blur(22px) saturate(190%);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+      transition: all 0.25s var(--spring);
+    }
+    .status-dot { width: 9px; height: 9px; border-radius: 50%; }
+    .status-pill.safe { background: rgba(209, 250, 229, 0.82); color: #065f46; }
+    .status-pill.safe .status-dot { background: var(--accent-mint); box-shadow: 0 0 10px var(--accent-mint); }
+    .status-pill.warn { background: rgba(254, 243, 199, 0.92); color: #92400e; animation: pulseWarn 0.42s ease-in-out infinite alternate; }
+    .status-pill.warn .status-dot { background: var(--accent-amber); box-shadow: 0 0 12px var(--accent-amber); }
+    .status-pill.fake { background: rgba(224, 231, 255, 0.92); color: #3730a3; }
+    .status-pill.fake .status-dot { background: #6366f1; box-shadow: 0 0 10px #6366f1; }
+    .status-pill.danger { background: rgba(254, 226, 226, 0.94); color: #991b1b; transform: scale(1.06); }
+    .status-pill.danger .status-dot { background: var(--accent-coral); box-shadow: 0 0 14px var(--accent-coral); }
+
+    @keyframes pulseWarn {
+      from { transform: scale(1); }
+      to   { transform: scale(1.06); }
+    }
+
+    .fx-layer { position: fixed; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
+    .float-badge {
+      position: absolute;
+      font-weight: 900;
+      font-size: 0.96rem;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.82);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.94);
+      color: #007aff;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+      animation: floatUp 0.95s var(--spring) forwards;
+      white-space: nowrap;
+    }
+    .float-badge.mint { color: #059669; }
+    .float-badge.amber { color: #d97706; }
+    .float-badge.zzz { color: #4f46e5; font-size: 1.15rem; animation: floatZzz 1.5s ease-out forwards; }
+
+    @keyframes floatUp {
+      0%   { opacity: 0; transform: translate(-50%, 10px) scale(0.75); }
+      20%  { opacity: 1; transform: translate(-50%, -10px) scale(1.06); }
+      100% { opacity: 0; transform: translate(-50%, -68px) scale(0.92); }
+    }
+    @keyframes floatZzz {
+      0%   { opacity: 0; transform: translate(-50%, 0) scale(0.7) rotate(-8deg); }
+      25%  { opacity: 0.95; }
+      100% { opacity: 0; transform: translate(-25%, -100px) scale(1.25) rotate(12deg); }
+    }
+
+    .bottom-dock { display: flex; flex-direction: column; gap: 9px; width: 100%; }
+
+    .segmented-wrap {
+      padding: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.36);
+      backdrop-filter: blur(24px) saturate(185%);
+      -webkit-backdrop-filter: blur(24px) saturate(185%);
+      border: 1px solid rgba(255, 255, 255, 0.72);
+      box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.08), 0 8px 24px rgba(15, 23, 42, 0.1);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      position: relative;
+    }
+    .seg-indicator {
+      position: absolute;
+      top: 4px; bottom: 4px; left: 4px;
+      width: calc((100% - 8px) / 3);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 1);
+      transition: transform 0.36s var(--spring);
+      z-index: 0;
+    }
+    .seg-btn {
+      position: relative; z-index: 1;
+      border: none; background: transparent;
+      padding: 9px 6px;
+      font-family: inherit;
+      font-size: clamp(0.78rem, 2.8vw, 0.88rem);
+      font-weight: 700;
+      color: var(--text-secondary);
+      cursor: pointer;
+      border-radius: 999px;
+      transition: color 0.25s var(--spring);
+      white-space: nowrap;
+    }
+    .seg-btn.active { color: var(--text-primary); }
+
+    .hold-btn {
+      width: 100%;
+      border: 1.5px solid rgba(255, 255, 255, 0.88);
+      border-radius: 999px;
+      padding: clamp(13px, 2vh, 16px) 24px;
+      font-family: inherit;
+      font-size: clamp(0.96rem, 3.3vw, 1.08rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #fff;
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(135deg, rgba(0, 122, 255, 0.92), rgba(88, 86, 214, 0.9));
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      box-shadow: 0 14px 30px rgba(0, 122, 255, 0.36), inset 0 2px 2px rgba(255, 255, 255, 0.55);
+      transition: transform 0.16s var(--bounce), box-shadow 0.16s, background 0.2s;
+      touch-action: none;
+    }
+    .hold-btn::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 8%; right: 8%;
+      height: 46%;
+      border-radius: 999px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.46), rgba(255,255,255,0));
+      pointer-events: none;
+    }
+    .hold-btn.pressing {
+      transform: scale(0.955);
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.95), rgba(0, 122, 255, 0.95));
+      box-shadow: 0 8px 20px rgba(16, 185, 129, 0.4), inset 0 2px 4px rgba(255, 255, 255, 0.5);
+    }
+
+    .modal-overlay {
+      position: fixed; inset: 0; z-index: 20;
+      display: flex; align-items: center; justify-content: center;
+      padding: 20px;
+      background: rgba(15, 23, 42, 0.2);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.28s var(--spring);
+    }
+    .modal-overlay.show { opacity: 1; pointer-events: auto; }
+
+    .modal-sheet {
+      width: 100%; max-width: 396px;
+      border-radius: 32px;
+      padding: 26px 24px 22px;
+      text-align: center;
+      background: rgba(255, 255, 255, 0.74);
+      backdrop-filter: blur(34px) saturate(190%);
+      -webkit-backdrop-filter: blur(34px) saturate(190%);
+      border: 1.5px solid rgba(255, 255, 255, 0.92);
+      box-shadow: 0 28px 70px rgba(15, 23, 42, 0.25), inset 0 1px 2px rgba(255, 255, 255, 1);
+      transform: translateY(20px) scale(0.94);
+      transition: transform 0.36s var(--bounce);
+    }
+    .modal-overlay.show .modal-sheet { transform: translateY(0) scale(1); }
+
+    .modal-icon { font-size: 3rem; line-height: 1; margin-bottom: 10px; }
+    .modal-title { font-size: 1.38rem; font-weight: 800; letter-spacing: -0.03em; margin-bottom: 6px; }
+    .modal-desc { font-size: 0.9rem; font-weight: 500; color: var(--text-secondary); line-height: 1.48; margin-bottom: 18px; }
+
+    .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+    .result-box { padding: 12px; border-radius: 20px; background: rgba(255, 255, 255, 0.7); border: 1px solid rgba(255, 255, 255, 0.92); }
+    .result-box .lbl { font-size: 0.72rem; font-weight: 700; color: var(--text-secondary); }
+    .result-box .val { font-size: 1.32rem; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+    .new-best-badge {
+      display: inline-block; margin-bottom: 8px;
+      padding: 4px 12px; border-radius: 999px;
+      background: linear-gradient(135deg, #fef08a, #fbbf24);
+      color: #78350f; font-size: 0.76rem; font-weight: 800;
+    }
+    .rank-chip {
+      display: inline-block; padding: 5px 14px; border-radius: 999px;
+      background: rgba(0, 122, 255, 0.12); color: #0066dd;
+      font-size: 0.86rem; font-weight: 800; margin-bottom: 12px;
+    }
+    .excuse-box {
+      padding: 12px 14px; border-radius: 18px;
+      background: rgba(255, 255, 255, 0.6); border: 1px solid rgba(255, 255, 255, 0.88);
+      font-size: 0.86rem; font-weight: 600; color: #334155; line-height: 1.45; margin-bottom: 12px;
+    }
+    .detail-stats-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      margin-bottom: 16px;
+    }
+    .detail-stat-chip {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.74);
+      border: 1px solid rgba(255, 255, 255, 0.94);
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #475569;
+      font-variant-numeric: tabular-nums;
+    }
+    .primary-pill-btn {
+      width: 100%;
+      border: 1.5px solid rgba(255, 255, 255, 0.9);
+      border-radius: 999px;
+      padding: 14px 20px;
+      font-family: inherit; font-size: 1rem; font-weight: 800; color: #fff;
+      cursor: pointer;
+      background: linear-gradient(135deg, #007aff, #5856d6);
+      box-shadow: 0 12px 26px rgba(0, 122, 255, 0.34), inset 0 1.5px 1px rgba(255, 255, 255, 0.55);
+      transition: transform 0.16s var(--bounce);
+    }
+    .primary-pill-btn:active { transform: scale(0.96); }
+  </style>
+</head>
+<body>
+  <canvas id="sceneCanvas"></canvas>
+  <div class="sleep-overlay" id="sleepOverlay"></div>
+  <div class="eyelid eyelid-top" id="eyelidTop"></div>
+  <div class="eyelid eyelid-bottom" id="eyelidBottom"></div>
+  <div class="fx-layer" id="fxLayer"></div>
+
+  <!-- Apple Liquid Glass HUD -->
+  <div class="hud-layer">
+    <div class="top-stack">
+      <header class="header liquid-glass">
+        <div class="brand">
+          <h1 class="brand-title">눈치 백단 3D</h1>
+          <span class="brand-sub">광희중 · 12월 30일 수업 중</span>
+        </div>
+        <div class="hud-group">
+          <div class="hud-pill glass-chip">
+            <span class="hud-label">점수</span>
+            <span class="hud-value" id="scoreVal">0</span>
+          </div>
+          <div class="hud-pill glass-chip combo">
+            <span class="hud-label">콤보</span>
+            <span class="hud-value" id="comboVal">x1</span>
+          </div>
+          <div class="hud-pill glass-chip best">
+            <span class="hud-label">최고</span>
+            <span class="hud-value" id="bestVal">0</span>
+          </div>
+          <div class="hud-pill glass-chip">
+            <span class="hud-label">단계</span>
+            <span class="hud-value" id="levelVal">Lv.1</span>
+          </div>
+          <button class="view-btn" id="viewToggle" aria-label="1인칭/3인칭 시점 전환">1인칭</button>
+          <button class="sound-btn" id="soundToggle" aria-label="소리 켜기/끄기">🔊</button>
+        </div>
+      </header>
+
+      <div class="status-row">
+        <div class="status-pill safe" id="statusPill">
+          <span class="status-dot"></span>
+          <span id="statusText">🟢 안전 · 칠판 필기 중</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="bottom-dock">
+      <div class="motion-chip-row">
+        <div class="motion-chip" id="motionChip">사각사각 낙서 중 ✏️</div>
+      </div>
+      <nav class="segmented-wrap" aria-label="딴짓 모드 선택">
+        <div class="seg-indicator" id="segIndicator"></div>
+        <button class="seg-btn active" data-mode="snack">🍿 과자 먹기</button>
+        <button class="seg-btn" data-mode="doodle">✏️ 몰래 낙서</button>
+        <button class="seg-btn" data-mode="sleep">😴 꿀잠 자기</button>
+      </nav>
+      <button class="hold-btn" id="holdBtn">
+        <span id="holdBtnText">꾹 눌러서 딴짓 / 떼서 공부 척 (Space)</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Start Modal -->
+  <div class="modal-overlay show" id="startModal" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-icon">🏫👀</div>
+      <h2 class="modal-title">눈치 백단! 수업 시간 생존기 3D</h2>
+      <p class="modal-desc">
+        따스한 겨울 아침 햇살이 드는 광희중 교실!<br />
+        선생님이 칠판을 보실 때 <b>꾹 눌러서 딴짓</b>하고,<br />
+        <b>뒤돌기 직전(!)</b> 경고에 맞춰 손을 떼세요!
+      </p>
+      <button class="primary-pill-btn" id="startBtn">수업 시작하기</button>
+    </div>
+  </div>
+
+  <!-- Caught Result Modal -->
+  <div class="modal-overlay" id="resultModal" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-icon">😱</div>
+      <h2 class="modal-title">선생님께 들켰다!</h2>
+      <div class="new-best-badge" id="newBestBadge" style="display:none;">신기록 달성! 🎉</div>
+      <div class="rank-chip" id="rankChip">눈치 9단 꿈나무</div>
+      <div class="result-grid">
+        <div class="result-box">
+          <div class="lbl">이번 점수</div>
+          <div class="val" id="resScore">0</div>
+        </div>
+        <div class="result-box">
+          <div class="lbl">달성 단계</div>
+          <div class="val" id="resLevel">Lv.1</div>
+        </div>
+      </div>
+      <div class="excuse-box" id="excuseBox">“선생님, 샤프심이 굴러떨어져서 찾던 중이었습니다!”</div>
+      <div class="detail-stats-row" id="detailStatsRow"></div>
+      <button class="primary-pill-btn" id="retryBtn">다시 도전하기</button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // =========================================
+      // 1. DOM References & Game Constants
+      // =========================================
+      const canvas = document.getElementById('sceneCanvas');
+      const sleepOverlay = document.getElementById('sleepOverlay');
+      const eyelidTop = document.getElementById('eyelidTop');
+      const eyelidBottom = document.getElementById('eyelidBottom');
+      const fxLayer = document.getElementById('fxLayer');
+      const scoreVal = document.getElementById('scoreVal');
+      const comboVal = document.getElementById('comboVal');
+      const bestVal = document.getElementById('bestVal');
+      const levelVal = document.getElementById('levelVal');
+      const viewToggle = document.getElementById('viewToggle');
+      const soundToggle = document.getElementById('soundToggle');
+      const statusPill = document.getElementById('statusPill');
+      const statusText = document.getElementById('statusText');
+      const motionChip = document.getElementById('motionChip');
+      const segIndicator = document.getElementById('segIndicator');
+      const segBtns = Array.from(document.querySelectorAll('.seg-btn'));
+      const holdBtn = document.getElementById('holdBtn');
+      const holdBtnText = document.getElementById('holdBtnText');
+      const startModal = document.getElementById('startModal');
+      const resultModal = document.getElementById('resultModal');
+      const startBtn = document.getElementById('startBtn');
+      const retryBtn = document.getElementById('retryBtn');
+      const resScore = document.getElementById('resScore');
+      const resLevel = document.getElementById('resLevel');
+      const newBestBadge = document.getElementById('newBestBadge');
+      const rankChip = document.getElementById('rankChip');
+      const excuseBox = document.getElementById('excuseBox');
+      const detailStatsRow = document.getElementById('detailStatsRow');
+
+      const MODES = {
+        snack:  { index: 0, label: '🍿 +' },
+        doodle: { index: 1, label: '✏️ +' },
+        sleep:  { index: 2, label: '😴 +' }
+      };
+
+      const EXCUSES = [
+        '“선생님, 샤프심이 굴러떨어져서 찾던 중이었습니다!”',
+        '“앗! 칠판 지우개 먼지가 눈에 들어가서 깜박였어요!”',
+        '“과자가 아니라… 에너지 보충용 필기구입니다!”',
+        '“낙서가 아니라 선생님 존경하는 마음으로 그린 초상화예요!”',
+        '“잠깐 눈을 감고 오늘 배운 내용을 머릿속으로 복습했습니다!”',
+        '“종 치기까지 몇 초 남았는지 마음속으로 세고 있었어요!”'
+      ];
+
+      function getRankTitle(s) {
+        if (s >= 500) return '👑 전설의 눈치 만렙! 광희중 닌자';
+        if (s >= 300) return '🔥 프로 딴짓러 · 스릴 중독자';
+        if (s >= 160) return '😎 꽤 잘하는 눈치 백단 유망주';
+        if (s >= 60)  return '😅 들킬 뻔한 아슬아슬 생존자';
+        return '🌱 눈치 9단 꿈나무 (연습 필요!)';
+      }
+
+      // =========================================
+      // 2. Web Audio API Sound Effects
+      // =========================================
+      let audioCtx = null;
+      let soundEnabled = true;
+
+      function ensureAudio() {
+        try {
+          if (!audioCtx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) audioCtx = new AudioCtx();
+          }
+          if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+        } catch (e) {}
+      }
+
+      function playTone({ freq = 440, endFreq = null, dur = 0.1, type = 'sine', vol = 0.06 } = {}) {
+        if (!soundEnabled || !audioCtx) return;
+        try {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+          if (endFreq !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), audioCtx.currentTime + dur);
+          gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.0008, audioCtx.currentTime + dur);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + dur + 0.01);
+        } catch (e) {}
+      }
+
+      function playNoiseBurst(dur = 0.06, filterFreq = 2600, vol = 0.03) {
+        if (!soundEnabled || !audioCtx) return;
+        try {
+          const bufLen = Math.max(1, Math.floor(audioCtx.sampleRate * dur));
+          const buf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < bufLen; i++) data[i] = Math.random() * 2 - 1;
+          const src = audioCtx.createBufferSource();
+          src.buffer = buf;
+          const filter = audioCtx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.value = filterFreq;
+          const gain = audioCtx.createGain();
+          gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.0008, audioCtx.currentTime + dur);
+          src.connect(filter);
+          filter.connect(gain);
+          gain.connect(audioCtx.destination);
+          src.start();
+        } catch (e) {}
+      }
+
+      const sfx = {
+        bell:        () => { playTone({ freq: 880, dur: 0.25, vol: 0.05 }); setTimeout(() => playTone({ freq: 660, dur: 0.35, vol: 0.05 }), 160); },
+        chalk:       () => playNoiseBurst(0.09, 2800, 0.018),
+        crunch:      () => { playNoiseBurst(0.065, 3600, 0.04); playNoiseBurst(0.04, 1900, 0.025); },
+        scribble:    () => playNoiseBurst(0.055, 3400, 0.028),
+        erase:       () => playNoiseBurst(0.11, 1250, 0.038),
+        sleepHum:    () => playTone({ freq: 220, endFreq: 175, dur: 0.24, type: 'sine', vol: 0.025 }),
+        warn:        () => { playTone({ freq: 620, endFreq: 740, dur: 0.12, type: 'triangle', vol: 0.06 }); },
+        safe:        () => { playTone({ freq: 523, dur: 0.08, vol: 0.05 }); setTimeout(() => playTone({ freq: 784, dur: 0.16, vol: 0.05 }), 70); },
+        caught:      () => { playTone({ freq: 220, endFreq: 95, dur: 0.42, type: 'sawtooth', vol: 0.08 }); },
+        bagRustle:   () => playNoiseBurst(0.085, 4200, 0.024),
+        swallow:     () => playTone({ freq: 340, endFreq: 180, dur: 0.09, type: 'sine', vol: 0.024 }),
+        wakeSnap:    () => playTone({ freq: 480, endFreq: 680, dur: 0.07, type: 'triangle', vol: 0.035 }),
+        paperRustle: () => playNoiseBurst(0.06, 2100, 0.018)
+      };
+
+      soundToggle.addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        soundToggle.textContent = soundEnabled ? '🔊' : '🔇';
+        if (soundEnabled) { ensureAudio(); playTone({ freq: 660, dur: 0.06, vol: 0.04 }); }
+      });
+
+      // =========================================
+      // 3. Three.js Renderer, Scene & Lighting
+      // =========================================
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color('#dbe8f5');
+      scene.fog = new THREE.Fog('#dbe8f5', 9.5, 22);
+
+      const baseCamPos = { x: 0, y: 1.56, z: 1.98 };
+      const baseCamLook = { y: 0.96, z: -1.1 };
+      const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.05, 45);
+      camera.position.set(baseCamPos.x, baseCamPos.y, baseCamPos.z);
+      camera.lookAt(0, baseCamLook.y, baseCamLook.z);
+
+      const hemiLight = new THREE.HemisphereLight('#f5f9ff', '#bfa584', 0.85);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight('#fff3db', 1.45);
+      sunLight.position.set(-5.2, 5.4, 2.2);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.set(1024, 1024);
+      sunLight.shadow.camera.near = 0.5;
+      sunLight.shadow.camera.far = 18;
+      sunLight.shadow.camera.left = -5.5;
+      sunLight.shadow.camera.right = 5.5;
+      sunLight.shadow.camera.top = 5.5;
+      sunLight.shadow.camera.bottom = -5.5;
+      sunLight.shadow.bias = -0.0006;
+      scene.add(sunLight);
+
+      const fillLight = new THREE.DirectionalLight('#d8e8ff', 0.42);
+      fillLight.position.set(4.5, 3.0, 3.5);
+      scene.add(fillLight);
+
+      // =========================================
+      // 4. Procedural PBR Textures & Shared Materials
+      // =========================================
+      function setSRGB(tex) {
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+      }
+
+      function makeWoodTextures() {
+        const c = document.createElement('canvas');
+        c.width = 512; c.height = 512;
+        const g = c.getContext('2d');
+        g.fillStyle = '#c99c6b';
+        g.fillRect(0, 0, 512, 512);
+        for (let i = 0; i < 64; i++) {
+          const y = i * 8;
+          g.fillStyle = i % 2 === 0 ? 'rgba(138, 92, 46, 0.14)' : 'rgba(255, 232, 198, 0.08)';
+          g.fillRect(0, y, 512, 4 + Math.random() * 3);
+        }
+        const bc = document.createElement('canvas');
+        bc.width = 256; bc.height = 256;
+        const bg = bc.getContext('2d');
+        bg.fillStyle = '#808080'; bg.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 90; i++) {
+          bg.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.12)';
+          bg.fillRect(0, Math.random() * 256, 256, 2);
+        }
+        const map = setSRGB(new THREE.CanvasTexture(c));
+        const bump = new THREE.CanvasTexture(bc);
+        map.wrapS = map.wrapT = bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
+        return { map, bump };
+      }
+
+      function makeFloorTexture() {
+        const c = document.createElement('canvas');
+        c.width = 512; c.height = 512;
+        const g = c.getContext('2d');
+        g.fillStyle = '#b98b5b'; g.fillRect(0, 0, 512, 512);
+        const rows = 8;
+        const h = 512 / rows;
+        for (let r = 0; r < rows; r++) {
+          for (let col = 0; col < 2; col++) {
+            const shade = (Math.random() - 0.5) * 26;
+            const cr = Math.min(255, Math.max(0, 185 + shade));
+            const cg = Math.min(255, Math.max(0, 140 + shade * 0.8));
+            const cb = Math.min(255, Math.max(0, 95 + shade * 0.6));
+            g.fillStyle = `rgb(${cr},${cg},${cb})`;
+            g.fillRect(col * 256 + (r % 2) * 128 - 128, r * h, 256, h - 2);
+            g.fillStyle = 'rgba(70,40,18,0.28)';
+            g.fillRect(0, r * h + h - 2, 512, 2);
+          }
+        }
+        const tex = setSRGB(new THREE.CanvasTexture(c));
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(4, 4);
+        return tex;
+      }
+
+      function makeFabricBump() {
+        const c = document.createElement('canvas');
+        c.width = 128; c.height = 128;
+        const g = c.getContext('2d');
+        g.fillStyle = '#808080'; g.fillRect(0, 0, 128, 128);
+        for (let y = 0; y < 128; y += 2) {
+          for (let x = 0; x < 128; x += 2) {
+            g.fillStyle = (x + y) % 4 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.22)';
+            g.fillRect(x, y, 1, 1);
+          }
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(4, 4);
+        return tex;
+      }
+
+      const oakTex = makeWoodTextures();
+      const oakMat = new THREE.MeshStandardMaterial({ map: oakTex.map, bumpMap: oakTex.bump, bumpScale: 0.008, roughness: 0.56, metalness: 0.04 });
+      const darkOakMat = new THREE.MeshStandardMaterial({ map: oakTex.map, color: '#9c734b', roughness: 0.65 });
+      const steelMat = new THREE.MeshStandardMaterial({ color: '#8c96a5', metalness: 0.72, roughness: 0.34 });
+      const fabricBump = makeFabricBump();
+      const skinMat = new THREE.MeshStandardMaterial({ color: '#f1c7a6', roughness: 0.62 });
+      const hairMat = new THREE.MeshStandardMaterial({ color: '#1b1d24', roughness: 0.74 });
+
+      // =========================================
+      // 5. Classroom Environment & Live Chalkboard
+      // =========================================
+      const floor = new THREE.Mesh(
+        new THREE.PlaneGeometry(11, 11),
+        new THREE.MeshStandardMaterial({ map: makeFloorTexture(), roughness: 0.66 })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      scene.add(floor);
+
+      const wallUpperMat = new THREE.MeshStandardMaterial({ color: '#f3efe6', roughness: 0.92 });
+      const wallLowerMat = new THREE.MeshStandardMaterial({ color: '#d7cfc1', roughness: 0.88 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: '#6b4f35', roughness: 0.7 });
+
+      // Front, left, right walls
+      const frontWall = new THREE.Mesh(new THREE.PlaneGeometry(11, 4.2), wallUpperMat);
+      frontWall.position.set(0, 2.1, -3.95);
+      frontWall.receiveShadow = true;
+      scene.add(frontWall);
+
+      const frontWainscot = new THREE.Mesh(new THREE.BoxGeometry(11, 1.05, 0.04), wallLowerMat);
+      frontWainscot.position.set(0, 0.525, -3.93);
+      scene.add(frontWainscot);
+
+      const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(11, 4.2), wallUpperMat);
+      leftWall.rotation.y = Math.PI / 2;
+      leftWall.position.set(-4.3, 2.1, 0);
+      scene.add(leftWall);
+
+      const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(11, 4.2), wallUpperMat);
+      rightWall.rotation.y = -Math.PI / 2;
+      rightWall.position.set(4.3, 2.1, 0);
+      scene.add(rightWall);
+
+      const ceiling = new THREE.Mesh(
+        new THREE.PlaneGeometry(11, 11),
+        new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.96 })
+      );
+      ceiling.rotation.x = Math.PI / 2;
+      ceiling.position.y = 4.0;
+      scene.add(ceiling);
+
+      // Sunlit windows on left wall
+      const skyMat = new THREE.MeshBasicMaterial({ color: '#bfe6ff' });
+      [-1.9, 0.2, 2.3].forEach(wz => {
+        const winFrame = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.9, 1.65), new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.5 }));
+        winFrame.position.set(-4.24, 2.15, wz);
+        scene.add(winFrame);
+        const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.74), skyMat);
+        glass.rotation.y = Math.PI / 2;
+        glass.position.set(-4.17, 2.15, wz);
+        scene.add(glass);
+
+        // Soft volumetric sunbeam
+        const beam = new THREE.Mesh(
+          new THREE.PlaneGeometry(4.2, 1.55),
+          new THREE.MeshBasicMaterial({ color: '#fff3c4', transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+        );
+        beam.position.set(-2.1, 1.45, wz + 0.2);
+        beam.rotation.set(0.35, 0.2, -0.45);
+        scene.add(beam);
+      });
+
+      // Live Chalkboard
+      const CHALK_EXTRA_LINES = [
+        { text: '4. 발표하고 친구 투표하기!', x: 76, y: 318, color: 'rgba(253, 224, 71, 0.92)' },
+        { text: '※ 우수작 간식 박스 증정', x: 76, y: 356, color: 'rgba(167, 243, 208, 0.9)' },
+        { text: 'f(x) = 2x + 3 (직선)', x: 610, y: 178, color: 'rgba(191, 219, 254, 0.88)' },
+        { text: '떠든 사람: 눈치 보는 중', x: 800, y: 102, color: 'rgba(254, 202, 202, 0.92)' }
+      ];
+      let chalkBoardState = null;
+
+      function paintChalkboardBase(g) {
+        const grad = g.createLinearGradient(0, 0, 1024, 384);
+        grad.addColorStop(0, '#1e4334');
+        grad.addColorStop(0.5, '#244e3d');
+        grad.addColorStop(1, '#1b3c2f');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, 1024, 384);
+        for (let i = 0; i < 36; i++) {
+          g.fillStyle = `rgba(255,255,255,${0.015 + Math.random() * 0.025})`;
+          g.beginPath();
+          g.ellipse(Math.random() * 1024, Math.random() * 384, 50 + Math.random() * 90, 20 + Math.random() * 45, 0, 0, Math.PI * 2);
+          g.fill();
+        }
+        g.fillStyle = 'rgba(248, 250, 252, 0.9)';
+        g.font = 'bold 34px "Noto Sans KR", sans-serif';
+        g.fillText('12월 30일 (수) 1학년 정보 수업', 54, 68);
+        g.strokeStyle = 'rgba(248, 250, 252, 0.55)';
+        g.lineWidth = 3;
+        g.beginPath(); g.moveTo(52, 86); g.lineTo(540, 86); g.stroke();
+        g.fillStyle = 'rgba(253, 224, 71, 0.9)';
+        g.font = 'bold 28px "Noto Sans KR", sans-serif';
+        g.fillText('★ 오늘의 주제: 바이브 코딩 챌린지', 62, 146);
+        g.fillStyle = 'rgba(241, 245, 249, 0.82)';
+        g.font = '24px "Noto Sans KR", sans-serif';
+        g.fillText('1. 아이디어 떠올리기', 76, 198);
+        g.fillText('2. AI에게 설명하기', 76, 238);
+        g.fillText('3. 실행하고 고쳐 보기', 76, 278);
+        g.fillStyle = 'rgba(191, 219, 254, 0.85)';
+        g.font = 'italic 26px sans-serif';
+        g.fillText('y = ax + b', 640, 146);
+        g.fillText('if (teacher == turn) stop();', 600, 210);
+        g.strokeStyle = 'rgba(254, 202, 202, 0.8)';
+        g.lineWidth = 2.5;
+        g.beginPath(); g.moveTo(640, 295); g.lineTo(930, 295);
+        g.moveTo(655, 315); g.lineTo(655, 248); g.quadraticCurveTo(790, 290, 900, 235); g.stroke();
+        g.fillStyle = 'rgba(255,255,255,0.65)';
+        g.font = '20px "Noto Sans KR", sans-serif';
+        g.fillText('떠든 사람:', 835, 68);
+      }
+
+      const chalkCanvas = document.createElement('canvas');
+      chalkCanvas.width = 1024; chalkCanvas.height = 384;
+      const chalkCtx = chalkCanvas.getContext('2d');
+      paintChalkboardBase(chalkCtx);
+      const chalkTex = setSRGB(new THREE.CanvasTexture(chalkCanvas));
+      chalkBoardState = { canvas: chalkCanvas, ctx: chalkCtx, tex: chalkTex, lineIdx: 0, charIdx: 0 };
+
+      function advanceChalkboardWriting() {
+        if (!chalkBoardState || chalkBoardState.lineIdx >= CHALK_EXTRA_LINES.length) return;
+        const line = CHALK_EXTRA_LINES[chalkBoardState.lineIdx];
+        const nextIdx = Math.min(line.text.length, chalkBoardState.charIdx + 2);
+        const partial = line.text.slice(0, nextIdx);
+        chalkBoardState.ctx.font = 'bold 24px "Noto Sans KR", sans-serif';
+        chalkBoardState.ctx.fillStyle = line.color;
+        chalkBoardState.ctx.fillText(partial, line.x, line.y);
+        chalkBoardState.charIdx = nextIdx;
+        if (chalkBoardState.charIdx >= line.text.length) {
+          chalkBoardState.lineIdx++;
+          chalkBoardState.charIdx = 0;
+        }
+        chalkBoardState.tex.needsUpdate = true;
+      }
+
+      const boardFrame = new THREE.Mesh(new THREE.BoxGeometry(5.15, 2.05, 0.09), trimMat);
+      boardFrame.position.set(0, 1.98, -3.88);
+      scene.add(boardFrame);
+      const boardSurface = new THREE.Mesh(new THREE.PlaneGeometry(4.9, 1.84), new THREE.MeshStandardMaterial({ map: chalkTex, roughness: 0.92 }));
+      boardSurface.position.set(0, 1.98, -3.83);
+      scene.add(boardSurface);
+      const chalkTray = new THREE.Mesh(new THREE.BoxGeometry(4.95, 0.06, 0.14), trimMat);
+      chalkTray.position.set(0, 0.98, -3.8);
+      scene.add(chalkTray);
+
+      // School motto frame above chalkboard
+      const mottoCanvas = document.createElement('canvas');
+      mottoCanvas.width = 512; mottoCanvas.height = 128;
+      const mg = mottoCanvas.getContext('2d');
+      mg.fillStyle = '#fdfbf7'; mg.fillRect(0, 0, 512, 128);
+      mg.fillStyle = '#1e293b'; mg.font = 'bold 46px "Noto Sans KR", sans-serif';
+      mg.textAlign = 'center'; mg.textBaseline = 'middle';
+      mg.fillText('바르고 슬기롭게', 256, 66);
+      const mottoFrame = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.44, 0.05), trimMat);
+      mottoFrame.position.set(0, 3.32, -3.9);
+      scene.add(mottoFrame);
+      const mottoFace = new THREE.Mesh(new THREE.PlaneGeometry(1.46, 0.34), new THREE.MeshStandardMaterial({ map: setSRGB(new THREE.CanvasTexture(mottoCanvas)), roughness: 0.7 }));
+      mottoFace.position.set(0, 3.32, -3.87);
+      scene.add(mottoFace);
+
+      // Live analog wall clock
+      const clockGroup = new THREE.Group();
+      clockGroup.position.set(1.75, 3.32, -3.88);
+      scene.add(clockGroup);
+      const clockRim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.05, 28), new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.4, metalness: 0.3 }));
+      clockRim.rotation.x = Math.PI / 2;
+      clockGroup.add(clockRim);
+      const clockFace = new THREE.Mesh(new THREE.CircleGeometry(0.21, 28), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.5 }));
+      clockFace.position.z = 0.028;
+      clockGroup.add(clockFace);
+      const hourHand = new THREE.Group(); hourHand.position.z = 0.036;
+      const hBar = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.11, 0.006), new THREE.MeshBasicMaterial({ color: '#0f172a' }));
+      hBar.position.y = 0.045; hourHand.add(hBar); clockGroup.add(hourHand);
+      const minHand = new THREE.Group(); minHand.position.z = 0.04;
+      const mBar = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.15, 0.006), new THREE.MeshBasicMaterial({ color: '#0f172a' }));
+      mBar.position.y = 0.065; minHand.add(mBar); clockGroup.add(minHand);
+      const secHand = new THREE.Group(); secHand.position.z = 0.044;
+      const sBar = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.17, 0.004), new THREE.MeshBasicMaterial({ color: '#dc2626' }));
+      sBar.position.y = 0.07; secHand.add(sBar); clockGroup.add(secHand);
+
+      // Podium & lectern
+      const podium = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.16, 1.25), darkOakMat);
+      podium.position.set(0, 0.08, -3.15);
+      podium.receiveShadow = true;
+      podium.castShadow = true;
+      scene.add(podium);
+
+      // =========================================
+      // 6. Desks & Neighboring Classmates
+      // =========================================
+      function buildSimpleDesk(x, z) {
+        const g = new THREE.Group();
+        g.position.set(x, 0, z);
+        const top = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.045, 0.62), oakMat);
+        top.position.y = 0.88; top.castShadow = true; top.receiveShadow = true; g.add(top);
+        const drawer = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.12, 0.5), steelMat);
+        drawer.position.y = 0.79; g.add(drawer);
+        [[-0.46, -0.24], [0.46, -0.24], [-0.46, 0.24], [0.46, 0.24]].forEach(([lx, lz]) => {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.88, 10), steelMat);
+          leg.position.set(lx, 0.44, lz); leg.castShadow = true; g.add(leg);
+        });
+        scene.add(g);
+        return g;
+      }
+
+      // Player desk
+      buildSimpleDesk(0, 1.28);
+
+      // Neighboring desks & seated classmates
+      const peerHeads = [];
+      const peerPositions = [
+        { x: -1.62, z: 1.28, color: '#334155', phase: 0.4 },
+        { x:  1.62, z: 1.28, color: '#3b4a63', phase: 3.6 },
+        { x: -1.62, z: -0.25, color: '#475569', phase: 1.2 },
+        { x:  0.0,  z: -0.25, color: '#1e3a5f', phase: 2.3 },
+        { x:  1.62, z: -0.25, color: '#2d3748', phase: 4.1 }
+      ];
+      peerPositions.forEach(p => {
+        buildSimpleDesk(p.x, p.z);
+        const peer = new THREE.Group();
+        peer.position.set(p.x, 0, p.z + 0.56);
+        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.15, 0.5, 14), new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.86 }));
+        torso.scale.set(1.2, 1, 0.74); torso.position.y = 1.02; torso.castShadow = true; peer.add(torso);
+        const hg = new THREE.Group();
+        hg.position.set(0, 1.38, 0);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 16), skinMat);
+        head.scale.set(0.92, 1.05, 0.96); head.castShadow = true; hg.add(head);
+        const hair = new THREE.Mesh(new THREE.SphereGeometry(0.154, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.65), hairMat);
+        hair.position.set(0, 0.02, 0.01); hg.add(hair);
+        peer.add(hg);
+        scene.add(peer);
+        peerHeads.push({ g: hg, phase: p.phase });
+      });
+
+      // =========================================
+      // 7. Drawable Textbook, Notebook & Snack Props
+      // =========================================
+      function createDrawablePageSurface(title, isLined = false) {
+        const w = 512, h = 640;
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const ctx = c.getContext('2d');
+
+        const bc = document.createElement('canvas');
+        bc.width = w; bc.height = h;
+        const bctx = bc.getContext('2d');
+
+        const tex = setSRGB(new THREE.CanvasTexture(c));
+        const bump = new THREE.CanvasTexture(bc);
+
+        const state = {
+          canvas: c, ctx, bumpCanvas: bc, bctx, tex, bump,
+          doodles: [], ghostMarks: [],
+          reset(keepGhost = false) {
+            if (keepGhost && this.doodles.length) {
+              this.ghostMarks = this.ghostMarks.concat(this.doodles.slice(-4)).slice(-6);
+            }
+            this.doodles = [];
+            this.redraw();
+          },
+          redraw() {
+            ctx.fillStyle = isLined ? '#fffdf7' : '#f8f6f0';
+            ctx.fillRect(0, 0, w, h);
+            bctx.fillStyle = '#c8c8c8';
+            bctx.fillRect(0, 0, w, h);
+
+            if (isLined) {
+              ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+              ctx.lineWidth = 2;
+              for (let y = 84; y < h - 30; y += 34) {
+                ctx.beginPath(); ctx.moveTo(28, y); ctx.lineTo(w - 28, y); ctx.stroke();
+              }
+              ctx.strokeStyle = 'rgba(248, 113, 113, 0.45)';
+              ctx.beginPath(); ctx.moveTo(64, 0); ctx.lineTo(64, h); ctx.stroke();
+            } else {
+              ctx.fillStyle = '#0f172a';
+              ctx.font = 'bold 28px "Noto Sans KR", sans-serif';
+              ctx.fillText(title, 38, 62);
+              ctx.fillStyle = 'rgba(100, 116, 139, 0.52)';
+              for (let y = 104; y < h - 60; y += 28) {
+                ctx.fillRect(38, y, w - 88 - ((y * 17) % 90), 8);
+              }
+            }
+
+            // Faint ghost eraser marks from previous tries
+            this.ghostMarks.forEach(d => drawDoodleMark(ctx, bctx, d, 0.16));
+            // Active doodles
+            this.doodles.forEach(d => drawDoodleMark(ctx, bctx, d, d.alpha || 0.94));
+
+            tex.needsUpdate = true;
+            bump.needsUpdate = true;
+          }
+        };
+        state.redraw();
+        return state;
+      }
+
+      function drawDoodleMark(ctx, bctx, d, alpha) {
+        ctx.save();
+        bctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(d.x, d.y);
+        ctx.rotate(d.rot);
+        bctx.translate(d.x, d.y);
+        bctx.rotate(d.rot);
+        ctx.strokeStyle = '#1e293b';
+        ctx.fillStyle = '#1e293b';
+        ctx.lineWidth = 4.2;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        bctx.strokeStyle = '#555555';
+        bctx.lineWidth = 5.5;
+
+        if (d.kind === 'star') {
+          ctx.beginPath();
+          for (let i = 0; i < 5; i++) {
+            const a = (i * 4 * Math.PI) / 5 - Math.PI / 2;
+            const px = Math.cos(a) * 34;
+            const py = Math.sin(a) * 34;
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.closePath(); ctx.stroke();
+          bctx.strokeRect(-26, -26, 52, 52);
+        } else if (d.kind === 'face') {
+          ctx.beginPath(); ctx.arc(0, 0, 32, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); ctx.arc(-11, -8, 4, 0, Math.PI * 2); ctx.arc(11, -8, 4, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(0, 4, 15, 0.2, Math.PI - 0.2); ctx.stroke();
+        } else if (d.kind === 'cube') {
+          ctx.strokeRect(-22, -22, 36, 36);
+          ctx.strokeRect(-8, -36, 36, 36);
+          ctx.beginPath();
+          ctx.moveTo(-22, -22); ctx.lineTo(-8, -36);
+          ctx.moveTo(14, -22); ctx.lineTo(28, -36);
+          ctx.moveTo(-22, 14); ctx.lineTo(-8, 0);
+          ctx.moveTo(14, 14); ctx.lineTo(28, 0);
+          ctx.stroke();
+        } else if (d.kind === 'highlight') {
+          ctx.fillStyle = 'rgba(253, 224, 71, 0.65)';
+          ctx.fillRect(-52, -10, 104, 22);
+        } else {
+          ctx.font = 'bold 26px "Noto Sans KR", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(d.text || '종 언제 침?', 0, 8);
+        }
+        ctx.restore();
+        bctx.restore();
+      }
+
+      const DOODLE_TEXTS = ['배고파..', '종 언제 침?', 'zzz', '급식 뭐지', '간식 ㄱㄱ', '살려줘'];
+      function stampDoodleOnSurface(surf) {
+        const kinds = ['star', 'face', 'cube', 'highlight', 'text'];
+        const kind = kinds[Math.floor(Math.random() * kinds.length)];
+        surf.doodles.push({
+          kind,
+          x: 92 + Math.random() * 320,
+          y: 120 + Math.random() * 410,
+          rot: (Math.random() - 0.5) * 0.5,
+          text: DOODLE_TEXTS[Math.floor(Math.random() * DOODLE_TEXTS.length)],
+          alpha: 0.94
+        });
+        surf.redraw();
+      }
+
+      function smudgeLastDoodle(surf) {
+        if (!surf || !surf.doodles.length) return false;
+        const last = surf.doodles.pop();
+        last.alpha = 0.2;
+        surf.ghostMarks.push(last);
+        surf.redraw();
+        return true;
+      }
+
+      const bookLeftSurf = createDrawablePageSurface('정보 1. AI와 코딩', false);
+      const bookRightSurf = createDrawablePageSurface('핵심 정리', false);
+      const notebookSurf = createDrawablePageSurface('비밀 낙서장', true);
+
+      function stampDroolOnTextbook() {
+        const g = bookLeftSurf.ctx;
+        g.save();
+        g.fillStyle = 'rgba(186, 230, 253, 0.42)';
+        g.beginPath();
+        g.ellipse(160 + Math.random() * 180, 220 + Math.random() * 180, 22 + Math.random() * 14, 16 + Math.random() * 10, 0.3, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+        bookLeftSurf.tex.needsUpdate = true;
+      }
+
+      // Open textbook angled clearly toward camera
+      const textbookGroup = new THREE.Group();
+      textbookGroup.position.set(0.0, 0.95, 1.18);
+      textbookGroup.rotation.x = 0.56;
+      scene.add(textbookGroup);
+
+      const coverMat = new THREE.MeshStandardMaterial({ color: '#1d4ed8', roughness: 0.65 });
+      const spine = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.02, 0.42), coverMat);
+      textbookGroup.add(spine);
+
+      const pageLeft = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.31, 0.39),
+        new THREE.MeshStandardMaterial({ map: bookLeftSurf.tex, bumpMap: bookLeftSurf.bump, bumpScale: 0.004, roughness: 0.88 })
+      );
+      pageLeft.rotation.x = -Math.PI / 2;
+      pageLeft.position.set(-0.16, 0.015, 0);
+      textbookGroup.add(pageLeft);
+
+      const pageRight = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.31, 0.39),
+        new THREE.MeshStandardMaterial({ map: bookRightSurf.tex, bumpMap: bookRightSurf.bump, bumpScale: 0.004, roughness: 0.88 })
+      );
+      pageRight.rotation.x = -Math.PI / 2;
+      pageRight.position.set(0.16, 0.015, 0);
+      textbookGroup.add(pageRight);
+
+      // Spiral notebook on the right side of the desk
+      const notebookGroup = new THREE.Group();
+      notebookGroup.position.set(0.42, 0.94, 1.34);
+      notebookGroup.rotation.set(0.28, -0.26, 0);
+      scene.add(notebookGroup);
+      const nbBase = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.018, 0.3), new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.7 }));
+      notebookGroup.add(nbBase);
+      const nbPage = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.22, 0.28),
+        new THREE.MeshStandardMaterial({ map: notebookSurf.tex, bumpMap: notebookSurf.bump, bumpScale: 0.004, roughness: 0.86 })
+      );
+      nbPage.rotation.x = -Math.PI / 2;
+      nbPage.position.y = 0.012;
+      notebookGroup.add(nbPage);
+
+      // Snack bag & bowl of chips on the left side of the desk
+      const bagCanvas = document.createElement('canvas');
+      bagCanvas.width = 256; bagCanvas.height = 256;
+      const bg2 = bagCanvas.getContext('2d');
+      bg2.fillStyle = '#f59e0b'; bg2.fillRect(0, 0, 256, 256);
+      bg2.fillStyle = '#dc2626'; bg2.fillRect(0, 0, 256, 62);
+      bg2.fillStyle = '#ffffff'; bg2.font = 'bold 34px "Noto Sans KR", sans-serif';
+      bg2.textAlign = 'center'; bg2.fillText('바삭 감자칩', 128, 138);
+      bg2.fillStyle = '#fef08a'; bg2.font = 'bold 20px "Noto Sans KR", sans-serif';
+      bg2.fillText('수업 중 몰래 먹기용', 128, 180);
+
+      const snackBag = new THREE.Mesh(
+        new THREE.BoxGeometry(0.16, 0.21, 0.075),
+        new THREE.MeshStandardMaterial({ map: setSRGB(new THREE.CanvasTexture(bagCanvas)), roughness: 0.28, metalness: 0.38 })
+      );
+      snackBag.position.set(-0.42, 1.01, 1.24);
+      snackBag.rotation.set(0.08, 0.35, -0.05);
+      snackBag.castShadow = true;
+      scene.add(snackBag);
+
+      const saddleGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.004, 10);
+      const chipMat = new THREE.MeshStandardMaterial({ color: '#f6c25b', roughness: 0.72 });
+      const bowl = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.085, 0.06, 0.04, 18),
+        new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.32 })
+      );
+      bowl.position.set(-0.34, 0.925, 1.44);
+      scene.add(bowl);
+
+      const bowlChips = [];
+      for (let i = 0; i < 8; i++) {
+        const ch = new THREE.Mesh(saddleGeo, chipMat);
+        ch.position.set(-0.34 + (Math.random() - 0.5) * 0.07, 0.945 + (i % 3) * 0.006, 1.44 + (Math.random() - 0.5) * 0.07);
+        ch.rotation.set(Math.random() * 0.6, Math.random() * Math.PI, Math.random() * 0.6);
+        scene.add(ch);
+        bowlChips.push(ch);
+      }
+
+      // =========================================
+      // 8. Articulated 3D Teacher on Podium (Realistic Upgrade)
+      // =========================================
+      let targetTeacherYaw = Math.PI;
+      let targetHeadYaw = 0;
+
+      const teacher = new THREE.Group();
+      teacher.position.set(0, 0.16, -2.95);
+      teacher.rotation.y = Math.PI;
+      scene.add(teacher);
+
+      const blazerMat = new THREE.MeshStandardMaterial({ color: '#1b2638', bumpMap: fabricBump, bumpScale: 0.014, roughness: 0.78 });
+      const lapelMat = new THREE.MeshStandardMaterial({ color: '#162030', bumpMap: fabricBump, bumpScale: 0.012, roughness: 0.72 });
+      const slackMat = new THREE.MeshStandardMaterial({ color: '#2b3648', bumpMap: fabricBump, bumpScale: 0.01, roughness: 0.84 });
+      const shoeMat = new THREE.MeshStandardMaterial({ color: '#14171d', roughness: 0.28, metalness: 0.22 });
+      const soleMat = new THREE.MeshStandardMaterial({ color: '#090b0f', roughness: 0.9 });
+      const beltMat = new THREE.MeshStandardMaterial({ color: '#1f1a17', roughness: 0.45, metalness: 0.15 });
+      const shirtMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.76 });
+      const tieMat = new THREE.MeshStandardMaterial({ color: '#8f1d24', roughness: 0.48, metalness: 0.08 });
+      const metalRimMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.9, roughness: 0.22 });
+      const goldMat = new THREE.MeshStandardMaterial({ color: '#d4af37', metalness: 0.88, roughness: 0.28 });
+      const lensMat = new THREE.MeshPhysicalMaterial({ color: '#e0f2fe', transparent: true, opacity: 0.22, roughness: 0.04, metalness: 0.1, clearcoat: 1.0 });
+      const lipMat = new THREE.MeshStandardMaterial({ color: '#c48374', roughness: 0.65 });
+
+      // Legs & tailored dress shoes
+      [-0.105, 0.105].forEach(lx => {
+        const legGrp = new THREE.Group();
+        legGrp.position.set(lx, 0, 0);
+
+        const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.086, 0.072, 0.44, 16), slackMat);
+        thigh.position.y = 0.66; thigh.castShadow = true; legGrp.add(thigh);
+
+        const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.071, 0.056, 0.40, 16), slackMat);
+        calf.position.y = 0.26; calf.castShadow = true; legGrp.add(calf);
+
+        const pantCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.032, 16), slackMat);
+        pantCuff.position.y = 0.08; legGrp.add(pantCuff);
+
+        const ankle = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.04, 0.05, 12), new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.9 }));
+        ankle.position.y = 0.055; legGrp.add(ankle);
+
+        // Dress shoe (sole + heel + rounded vamp + toe cap)
+        const sole = new THREE.Mesh(new THREE.BoxGeometry(0.098, 0.016, 0.235), soleMat);
+        sole.position.set(0, 0.008, 0.05); legGrp.add(sole);
+        const heel = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.026, 0.072), soleMat);
+        heel.position.set(0, 0.022, -0.032); legGrp.add(heel);
+        const upper = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.048, 0.16), shoeMat);
+        upper.position.set(0, 0.04, 0.025); upper.castShadow = true; legGrp.add(upper);
+        const toe = new THREE.Mesh(new THREE.SphereGeometry(0.046, 14, 12), shoeMat);
+        toe.scale.set(1.0, 0.56, 1.38); toe.position.set(0, 0.034, 0.115); legGrp.add(toe);
+
+        teacher.add(legGrp);
+      });
+
+      // Pelvis & belt
+      const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.195, 0.14, 18), slackMat);
+      pelvis.scale.set(1.18, 1, 0.72); pelvis.position.y = 0.87; pelvis.castShadow = true; teacher.add(pelvis);
+
+      const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.036, 20), beltMat);
+      belt.scale.set(1.19, 1, 0.74); belt.position.y = 0.92; teacher.add(belt);
+      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.038, 0.018), goldMat);
+      buckle.position.set(0, 0.92, 0.14); teacher.add(buckle);
+
+      // Torso group
+      const torsoGroup = new THREE.Group();
+      torsoGroup.position.set(0, 0.92, 0);
+      teacher.add(torsoGroup);
+
+      // Tailored blazer (tapered chest + flared hem + shoulder pads)
+      const jacketHem = new THREE.Mesh(new THREE.CylinderGeometry(0.192, 0.212, 0.22, 18), blazerMat);
+      jacketHem.scale.set(1.2, 1, 0.74); jacketHem.position.y = 0.02; jacketHem.castShadow = true; torsoGroup.add(jacketHem);
+
+      const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.242, 0.192, 0.44, 18), blazerMat);
+      chest.scale.set(1.22, 1, 0.75); chest.position.y = 0.31; chest.castShadow = true; torsoGroup.add(chest);
+
+      const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.24, 18, 14), blazerMat);
+      shoulders.scale.set(1.28, 0.36, 0.68); shoulders.position.set(0, 0.50, 0); torsoGroup.add(shoulders);
+
+      // Shirt V, collar, tie knot & silk necktie with tie clip
+      const tShirtV = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.36, 0.06), shirtMat);
+      tShirtV.position.set(0, 0.36, 0.135); torsoGroup.add(tShirtV);
+      const shirtCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.105, 0.06, 16), shirtMat);
+      shirtCollar.position.set(0, 0.535, 0.01); torsoGroup.add(shirtCollar);
+
+      // Angled blazer lapels
+      [-1, 1].forEach(side => {
+        const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.33, 0.024), lapelMat);
+        lapel.position.set(side * 0.072, 0.36, 0.158);
+        lapel.rotation.z = side * 0.19;
+        lapel.rotation.y = side * -0.14;
+        torsoGroup.add(lapel);
+      });
+
+      const tieKnot = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.044, 8), tieMat);
+      tieKnot.rotation.x = Math.PI; tieKnot.position.set(0, 0.485, 0.168); torsoGroup.add(tieKnot);
+      const tTie = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.28, 0.018), tieMat);
+      tTie.position.set(0, 0.33, 0.166); torsoGroup.add(tTie);
+      const tieTip = new THREE.Mesh(new THREE.ConeGeometry(0.029, 0.045, 4), tieMat);
+      tieTip.rotation.set(Math.PI, Math.PI / 4, 0); tieTip.position.set(0, 0.175, 0.166); torsoGroup.add(tieTip);
+      const tieClip = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.008, 0.008), metalRimMat);
+      tieClip.position.set(0, 0.31, 0.178); torsoGroup.add(tieClip);
+
+      // Jacket buttons & breast pocket square
+      [0.14, 0.06].forEach(by => {
+        const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.01, 10), soleMat);
+        btn.rotation.x = Math.PI / 2; btn.position.set(0, by, 0.168); torsoGroup.add(btn);
+      });
+      const pocketSquare = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.02, 0.012), shirtMat);
+      pocketSquare.position.set(0.145, 0.385, 0.166); pocketSquare.rotation.z = -0.06; torsoGroup.add(pocketSquare);
+
+      // Teacher ID lanyard & card badge
+      const lanyardL = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.34, 0.008), new THREE.MeshStandardMaterial({ color: '#0284c7', roughness: 0.7 }));
+      lanyardL.position.set(-0.048, 0.38, 0.172); lanyardL.rotation.z = -0.15; torsoGroup.add(lanyardL);
+      const lanyardR = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.34, 0.008), new THREE.MeshStandardMaterial({ color: '#0284c7', roughness: 0.7 }));
+      lanyardR.position.set(0.048, 0.38, 0.172); lanyardR.rotation.z = 0.15; torsoGroup.add(lanyardR);
+      const idBadge = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.072, 0.008), new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.4 }));
+      idBadge.position.set(0, 0.20, 0.184); torsoGroup.add(idBadge);
+      const idStripe = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.018, 0.009), new THREE.MeshStandardMaterial({ color: '#0284c7', roughness: 0.5 }));
+      idStripe.position.set(0, 0.227, 0.185); torsoGroup.add(idStripe);
+
+      // Neck
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.068, 0.12, 16), skinMat);
+      neck.position.set(0, 0.585, 0); torsoGroup.add(neck);
+
+      // Head & facial sculpting
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 0.71, 0);
+      torsoGroup.add(headGroup);
+
+      const tHead = new THREE.Mesh(new THREE.SphereGeometry(0.145, 24, 24), skinMat);
+      tHead.scale.set(0.91, 1.06, 0.96); tHead.castShadow = true; headGroup.add(tHead);
+
+      // Subtle jaw/chin taper
+      const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.105, 16, 14), skinMat);
+      jaw.scale.set(0.94, 0.96, 0.88); jaw.position.set(0, -0.065, 0.024); headGroup.add(jaw);
+
+      // Layered hair (crown, back taper so it looks real from behind, sideburns & neat bangs)
+      const tHairCrown = new THREE.Mesh(new THREE.SphereGeometry(0.153, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
+      tHairCrown.scale.set(0.96, 1.03, 1.0); tHairCrown.position.set(0, 0.024, -0.014); headGroup.add(tHairCrown);
+
+      const tHairBack = new THREE.Mesh(new THREE.CylinderGeometry(0.142, 0.108, 0.15, 18, 1, false, Math.PI * 0.55, Math.PI * 0.9), hairMat);
+      tHairBack.position.set(0, -0.015, -0.028); headGroup.add(tHairBack);
+
+      const bangLeft = new THREE.Mesh(new THREE.SphereGeometry(0.088, 14, 10), hairMat);
+      bangLeft.scale.set(1.15, 0.44, 0.65); bangLeft.position.set(-0.048, 0.105, 0.088); bangLeft.rotation.z = 0.24; headGroup.add(bangLeft);
+      const bangRight = new THREE.Mesh(new THREE.SphereGeometry(0.082, 14, 10), hairMat);
+      bangRight.scale.set(1.08, 0.4, 0.62); bangRight.position.set(0.056, 0.108, 0.084); bangRight.rotation.z = -0.3; headGroup.add(bangRight);
+
+      [-0.126, 0.126].forEach(sx => {
+        const sideburn = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.085, 0.048), hairMat);
+        sideburn.position.set(sx, 0.018, 0.028); headGroup.add(sideburn);
+      });
+
+      // Nose bridge & tip
+      const noseBridge = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.055, 0.03), skinMat);
+      noseBridge.position.set(0, 0.008, 0.132); noseBridge.rotation.x = -0.18; headGroup.add(noseBridge);
+      const tNose = new THREE.Mesh(new THREE.SphereGeometry(0.02, 12, 12), skinMat);
+      tNose.scale.set(1.1, 0.8, 1.25); tNose.position.set(0, -0.018, 0.15); headGroup.add(tNose);
+
+      // Ears
+      [-0.134, 0.134].forEach(ex => {
+        const ear = new THREE.Mesh(new THREE.SphereGeometry(0.027, 10, 10), skinMat);
+        ear.scale.set(0.45, 1.15, 0.72); ear.position.set(ex, 0.0, -0.006); headGroup.add(ear);
+      });
+
+      // Eyes, eyebrows (animated on warn/danger), glasses with lenses & temple arms
+      const tBrows = [];
+      [-0.048, 0.048].forEach((ex, idx) => {
+        const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.02, 12, 12), new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.2 }));
+        sclera.position.set(ex, 0.026, 0.122); headGroup.add(sclera);
+        const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.011, 10, 10), new THREE.MeshBasicMaterial({ color: '#0f172a' }));
+        pupil.position.set(ex, 0.026, 0.136); headGroup.add(pupil);
+
+        const brow = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.01, 0.012), hairMat);
+        brow.position.set(ex, 0.06, 0.132); headGroup.add(brow);
+        tBrows.push(brow);
+
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.031, 0.0042, 8, 22), metalRimMat);
+        rim.position.set(ex, 0.026, 0.148); headGroup.add(rim);
+        const lens = new THREE.Mesh(new THREE.CircleGeometry(0.029, 20), lensMat);
+        lens.position.set(ex, 0.026, 0.148); headGroup.add(lens);
+
+        // Temple arm back to ear
+        const temple = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.006, 0.145), metalRimMat);
+        temple.position.set(idx === 0 ? -0.079 : 0.079, 0.028, 0.078); headGroup.add(temple);
+      });
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.006, 0.006), metalRimMat);
+      bridge.position.set(0, 0.028, 0.15); headGroup.add(bridge);
+
+      // Mouth (animated subtly on caught)
+      const tMouth = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.01, 0.014), lipMat);
+      tMouth.position.set(0, -0.068, 0.125); headGroup.add(tMouth);
+
+      function buildTeacherArm(side, holdingChalk) {
+        const pivot = new THREE.Group();
+        pivot.position.set(side * 0.295, 0.46, 0);
+
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.064, 14, 14), blazerMat);
+        cap.castShadow = true; pivot.add(cap);
+
+        const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.052, 0.30, 14), blazerMat);
+        upperArm.position.y = -0.15; upperArm.castShadow = true; pivot.add(upperArm);
+
+        const elbow = new THREE.Group();
+        elbow.position.set(0, -0.29, 0);
+        elbow.rotation.x = holdingChalk ? -0.22 : -0.1;
+        pivot.add(elbow);
+
+        const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.044, 0.28, 14), blazerMat);
+        forearm.position.y = -0.14; forearm.castShadow = true; elbow.add(forearm);
+
+        const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.042, 14), shirtMat);
+        cuff.position.y = -0.28; elbow.add(cuff);
+
+        if (!holdingChalk) {
+          // Classic wristwatch on left wrist
+          const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.018, 14), beltMat);
+          strap.position.y = -0.305; elbow.add(strap);
+          const watchFace = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.012, 0.032), metalRimMat);
+          watchFace.position.set(0, -0.305, 0.042); elbow.add(watchFace);
+        }
+
+        const hand = new THREE.Mesh(new THREE.SphereGeometry(0.044, 12, 12), skinMat);
+        hand.scale.set(0.84, 1.08, 0.68); hand.position.y = -0.335; elbow.add(hand);
+        const thumb = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.008, 0.044, 6), skinMat);
+        thumb.position.set(-side * 0.034, -0.335, 0.02); thumb.rotation.z = side * 0.55; elbow.add(thumb);
+        for (let i = 0; i < 4; i++) {
+          const f = new THREE.Mesh(new THREE.CylinderGeometry(0.0082, 0.0068, 0.054, 6), skinMat);
+          f.position.set(-0.021 + i * 0.014, -0.382, 0.008); elbow.add(f);
+        }
+        if (holdingChalk) {
+          const chalk = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0085, 0.082, 8), new THREE.MeshStandardMaterial({ color: '#fef9c3', roughness: 0.9 }));
+          chalk.rotation.x = Math.PI / 2; chalk.position.set(0, -0.365, 0.05); elbow.add(chalk);
+        }
+        return pivot;
+      }
+      const leftArm = buildTeacherArm(-1, false);
+      const rightArm = buildTeacherArm(1, true);
+      torsoGroup.add(leftArm, rightArm);
+
+      // =========================================
+      // 9. Sunlight Dust Motes
+      // =========================================
+      const dustCount = 140;
+      const dustPositions = new Float32Array(dustCount * 3);
+      for (let i = 0; i < dustCount; i++) {
+        dustPositions[i * 3] = (Math.random() - 0.5) * 6.8;
+        dustPositions[i * 3 + 1] = 0.7 + Math.random() * 2.5;
+        dustPositions[i * 3 + 2] = (Math.random() - 0.5) * 6.2;
+      }
+      const dustGeo = new THREE.BufferGeometry();
+      dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
+      const dotCanvas = document.createElement('canvas');
+      dotCanvas.width = 32; dotCanvas.height = 32;
+      const dg = dotCanvas.getContext('2d');
+      const dGrad = dg.createRadialGradient(16, 16, 0, 16, 16, 16);
+      dGrad.addColorStop(0, 'rgba(255,250,225,0.95)');
+      dGrad.addColorStop(1, 'rgba(255,250,225,0)');
+      dg.fillStyle = dGrad; dg.fillRect(0, 0, 32, 32);
+      const dustMotes = new THREE.Points(
+        dustGeo,
+        new THREE.PointsMaterial({ map: new THREE.CanvasTexture(dotCanvas), size: 0.055, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending })
+      );
+      scene.add(dustMotes);
+
+      // =========================================
+      // 10. Student Avatar (3rd-person) & 1st-person Hands
+      // =========================================
+      const studentAvatar = new THREE.Group();
+      studentAvatar.position.set(0, 0, 1.88);
+      scene.add(studentAvatar);
+
+      const cardiganMat = new THREE.MeshStandardMaterial({ color: '#1e3a5f', bumpMap: fabricBump, bumpScale: 0.012, roughness: 0.88 });
+      const cuffMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.82 });
+      const sChairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.04, 0.44), oakMat);
+      sChairSeat.position.y = 0.48; studentAvatar.add(sChairSeat);
+      const sChairBack = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.36, 0.04), oakMat);
+      sChairBack.position.set(0, 0.72, 0.22); sChairBack.rotation.x = -0.08; studentAvatar.add(sChairBack);
+
+      const sTorso = new THREE.Group();
+      sTorso.position.set(0, 0.86, 0);
+      studentAvatar.add(sTorso);
+      const sBodyMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.17, 0.56, 16), cardiganMat);
+      sBodyMesh.scale.set(1.22, 1, 0.76); sBodyMesh.position.y = 0.18; sBodyMesh.castShadow = true; sTorso.add(sBodyMesh);
+      const sCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.105, 0.06, 14), cuffMat);
+      sCollar.position.set(0, 0.47, 0.01); sTorso.add(sCollar);
+
+      const sHeadGroup = new THREE.Group();
+      sHeadGroup.position.set(0, 0.54, 0);
+      sTorso.add(sHeadGroup);
+      const sHeadMesh = new THREE.Mesh(new THREE.SphereGeometry(0.155, 22, 22), skinMat);
+      sHeadMesh.scale.set(0.92, 1.08, 0.96); sHeadMesh.position.y = 0.14; sHeadMesh.castShadow = true; sHeadGroup.add(sHeadMesh);
+      const sHair = new THREE.Mesh(new THREE.SphereGeometry(0.164, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
+      sHair.position.set(0, 0.16, 0.01); sHeadGroup.add(sHair);
+      [-0.14, 0.14].forEach(ex => {
+        const ear = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 8), skinMat);
+        ear.scale.set(0.45, 1.1, 0.75); ear.position.set(ex, 0.13, 0); sHeadGroup.add(ear);
+      });
+      const sLids = [];
+      [-0.048, 0.048].forEach(ex => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.019, 10, 10), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.2 }));
+        eye.position.set(ex, 0.15, -0.142); sHeadGroup.add(eye);
+        const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.01, 8, 8), new THREE.MeshBasicMaterial({ color: '#0f172a' }));
+        pupil.position.set(ex, 0.15, -0.158); sHeadGroup.add(pupil);
+        const lid = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.042, 0.016), skinMat);
+        lid.position.set(ex, 0.17, -0.156); lid.scale.y = 0.05;
+        sHeadGroup.add(lid); sLids.push(lid);
+      });
+      const sJaw = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.018, 0.02), new THREE.MeshStandardMaterial({ color: '#c27b66', roughness: 0.7 }));
+      sJaw.position.set(0, 0.082, -0.146); sHeadGroup.add(sJaw);
+      const sleepBubble = new THREE.Mesh(
+        new THREE.SphereGeometry(0.045, 14, 14),
+        new THREE.MeshPhysicalMaterial({ color: '#e0f2fe', transparent: true, opacity: 0.65, roughness: 0.08, transmission: 0.7 })
+      );
+      sleepBubble.position.set(0.03, 0.11, -0.19);
+      sleepBubble.scale.setScalar(0.001);
+      sleepBubble.visible = false;
+      sHeadGroup.add(sleepBubble);
+
+      // First-person hand rig attached to camera
+      const handsGroup = new THREE.Group();
+      camera.add(handsGroup);
+      scene.add(camera);
+
+      function createPlayerHandRig(side) {
+        const rig = new THREE.Group();
+        const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.068, 0.34, 14), cardiganMat);
+        sleeve.rotation.x = Math.PI / 2;
+        sleeve.position.set(0, 0, 0.1);
+        rig.add(sleeve);
+
+        const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.05, 14), cuffMat);
+        cuff.rotation.x = Math.PI / 2;
+        cuff.position.set(0, 0, -0.06);
+        rig.add(cuff);
+
+        const palm = new THREE.Mesh(new THREE.SphereGeometry(0.046, 12, 12), skinMat);
+        palm.scale.set(0.9, 0.72, 1.15);
+        palm.position.set(0, 0, -0.12);
+        rig.add(palm);
+
+        const thumb = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.009, 0.05, 8), skinMat);
+        thumb.position.set(-side * 0.038, 0.005, -0.12);
+        thumb.rotation.set(0.6, 0, side * 0.55);
+        rig.add(thumb);
+
+        for (let i = 0; i < 4; i++) {
+          const finger = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.007, 0.058, 8), skinMat);
+          finger.rotation.x = Math.PI / 2 + 0.15;
+          finger.position.set(-0.022 + i * 0.015, 0.006, -0.17);
+          rig.add(finger);
+        }
+
+        rig.position.set(side * 0.34, -0.34, -0.58);
+        return rig;
+      }
+
+      const handLeft = createPlayerHandRig(-1);
+      const handRight = createPlayerHandRig(1);
+      handsGroup.add(handLeft, handRight);
+
+      const pencil = new THREE.Group();
+      pencil.add(new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.22, 6), new THREE.MeshStandardMaterial({ color: '#fbbf24', roughness: 0.48 })));
+      const ferrule = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.025, 12), new THREE.MeshStandardMaterial({ color: '#d4af37', metalness: 0.85, roughness: 0.28 }));
+      ferrule.position.y = 0.12; pencil.add(ferrule);
+      const pEraser = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.02, 12), new THREE.MeshStandardMaterial({ color: '#f472b6', roughness: 0.85 }));
+      pEraser.position.y = 0.14; pencil.add(pEraser);
+      const pCone = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.04, 6), new THREE.MeshStandardMaterial({ color: '#e6c29f', roughness: 0.78 }));
+      pCone.position.y = -0.13; pCone.rotation.x = Math.PI; pencil.add(pCone);
+      pencil.position.set(-0.015, -0.02, -0.12);
+      pencil.rotation.set(0.58, 0, -0.22);
+      pencil.visible = false;
+      handRight.add(pencil);
+
+      const heldChip = new THREE.Mesh(saddleGeo, chipMat);
+      heldChip.position.set(0, 0.015, -0.15); heldChip.rotation.x = 0.9; heldChip.visible = false;
+      handRight.add(heldChip);
+
+      // =========================================
+      // 11. Game State & Logic
+      // =========================================
+      let currentMode = 'snack';
+      let gameState = 'modal';
+      let teacherState = 'safe';
+      let isHolding = false;
+      let earnedThisTurn = false;
+      let score = 0;
+      let level = 1;
+      let combo = 1;
+      let bestScore = Number(localStorage.getItem('nunchi3d_best') || 0);
+      let phaseTimer = null;
+      let scoreInterval = null;
+      let chalkTimer = null;
+      let parallaxX = 0, parallaxY = 0;
+      let viewMode = 'fp';
+      let holdElapsed = 0;
+      let snackPhaseTime = 0;
+      let lastSnackPhase = -1;
+      let eyelidClose = 0;
+      let doodleStrokeT = 0;
+      let deskParticles = [];
+      let bagSquish = 0;
+      let lastDoodleSurf = notebookSurf;
+      let droolCooldown = 0;
+      let sessionStats = { doodles: 0, erased: 0, chips: 0, naps: 0 };
+
+      bestVal.textContent = bestScore;
+
+      function setViewMode(mode) {
+        viewMode = mode === 'tp' ? 'tp' : 'fp';
+        viewToggle.textContent = viewMode === 'fp' ? '1인칭' : '3인칭';
+        studentAvatar.visible = viewMode === 'tp';
+        sHeadGroup.visible = viewMode === 'tp';
+        handsGroup.visible = viewMode === 'fp';
+        if (viewMode === 'tp') {
+          eyelidTop.style.transform = 'translateY(-102%)';
+          eyelidBottom.style.transform = 'translateY(102%)';
+        }
+        playTone({ freq: viewMode === 'fp' ? 560 : 480, dur: 0.05, vol: 0.04 });
+      }
+      // 시작 시 1인칭 시점 적용 (눈·입·아바타 머리 겹침 제거)
+      studentAvatar.visible = false;
+      sHeadGroup.visible = false;
+      handsGroup.visible = true;
+      viewToggle.addEventListener('click', () => setViewMode(viewMode === 'fp' ? 'tp' : 'fp'));
+
+      function spawnDeskParticles(origin, colorHex, count = 6, size = 0.014) {
+        for (let i = 0; i < count; i++) {
+          const m = new THREE.Mesh(
+            new THREE.BoxGeometry(size, size * 0.55, size),
+            new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.85 })
+          );
+          m.position.copy(origin);
+          scene.add(m);
+          deskParticles.push({
+            mesh: m,
+            vx: (Math.random() - 0.5) * 0.45,
+            vy: 0.1 + Math.random() * 0.16,
+            vz: (Math.random() - 0.5) * 0.35,
+            settled: false
+          });
+        }
+        while (deskParticles.length > 56) {
+          const old = deskParticles.shift();
+          scene.remove(old.mesh);
+        }
+      }
+
+      function setMotionChip(text, show = true) {
+        if (text) motionChip.textContent = text;
+        motionChip.classList.toggle('show', show);
+      }
+
+      function spawnBadge(text, cls = '', xPct = 50, yPct = 62) {
+        const el = document.createElement('div');
+        el.className = `float-badge ${cls}`;
+        el.textContent = text;
+        el.style.left = `calc(${xPct}% + ${(Math.random() - 0.5) * 60}px)`;
+        el.style.top = `${yPct}%`;
+        fxLayer.appendChild(el);
+        setTimeout(() => el.remove(), cls === 'zzz' ? 1500 : 950);
+      }
+
+      function updateHUD() {
+        scoreVal.textContent = score;
+        comboVal.textContent = `x${combo}`;
+        bestVal.textContent = bestScore;
+        level = Math.min(5, 1 + Math.floor(score / 120));
+        levelVal.textContent = `Lv.${level}`;
+      }
+
+      function selectMode(mode) {
+        if (!MODES[mode]) return;
+        currentMode = mode;
+        segIndicator.style.transform = `translateX(${MODES[mode].index * 100}%)`;
+        segBtns.forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+        sleepOverlay.classList.toggle('active', isHolding && currentMode === 'sleep');
+        pencil.visible = isHolding && currentMode === 'doodle';
+        heldChip.visible = isHolding && currentMode === 'snack';
+        playTone({ freq: 620, dur: 0.05, vol: 0.04 });
+      }
+      segBtns.forEach(b => b.addEventListener('click', () => selectMode(b.dataset.mode)));
+
+      function setTeacherUI(state, fakeText = false) {
+        teacherState = state;
+        if (fakeText) {
+          statusPill.className = 'status-pill fake';
+          statusText.textContent = '😏 페이크! 휴~ 안심';
+          return;
+        }
+        statusPill.className = `status-pill ${state}`;
+        if (state === 'safe') {
+          statusText.textContent = '🟢 안전 · 칠판 필기 중';
+          targetTeacherYaw = Math.PI;
+          targetHeadYaw = 0;
+        } else if (state === 'warn') {
+          statusText.textContent = '🟡 주의 · 뒤돌기 직전!';
+          targetTeacherYaw = Math.PI - 0.45;
+          targetHeadYaw = -0.38;
+          sfx.warn();
+        } else {
+          statusText.textContent = '🔴 적발! 멈춰!';
+          targetTeacherYaw = 0;
+          targetHeadYaw = 0;
+        }
+      }
+
+      function clearLoops() {
+        clearTimeout(phaseTimer);
+        clearInterval(scoreInterval);
+        clearInterval(chalkTimer);
+      }
+
+      const rand = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+
+      function enterSafePhase() {
+        if (gameState !== 'playing') return;
+        earnedThisTurn = false;
+        setTeacherUI('safe');
+        sfx.chalk();
+        clearInterval(chalkTimer);
+        chalkTimer = setInterval(() => {
+          if (gameState === 'playing' && teacherState === 'safe') advanceChalkboardWriting();
+        }, 380);
+        const minS = Math.max(1000, 2200 - (level - 1) * 280);
+        const maxS = Math.max(1750, 3500 - (level - 1) * 400);
+        phaseTimer = setTimeout(enterWarnPhase, rand(minS, maxS));
+      }
+
+      function enterWarnPhase() {
+        if (gameState !== 'playing') return;
+        clearInterval(chalkTimer);
+        setTeacherUI('warn');
+        const warnDur = Math.max(460, 880 - (level - 1) * 95);
+        const isFake = level >= 3 && Math.random() < 0.28;
+        phaseTimer = setTimeout(() => {
+          if (gameState !== 'playing') return;
+          if (isFake) {
+            setTeacherUI('safe', true);
+            spawnBadge('페이크! 😏', 'amber', 50, 24);
+            phaseTimer = setTimeout(enterSafePhase, 650);
+          } else {
+            enterDangerPhase();
+          }
+        }, warnDur);
+      }
+
+      function enterDangerPhase() {
+        if (gameState !== 'playing') return;
+        setTeacherUI('danger');
+        if (isHolding) { triggerCaught(); return; }
+        phaseTimer = setTimeout(enterSafePhase, Math.max(900, 1450 - (level - 1) * 100));
+      }
+
+      function startHolding(e) {
+        if (e && e.cancelable) e.preventDefault();
+        if (gameState !== 'playing' || isHolding) return;
+        ensureAudio();
+        isHolding = true;
+        holdElapsed = 0;
+        snackPhaseTime = 0;
+        lastSnackPhase = -1;
+        holdBtn.classList.add('pressing');
+        holdBtnText.textContent = '손 떼면 공부하는 척! (Space)';
+        pencil.visible = currentMode === 'doodle';
+        heldChip.visible = currentMode === 'snack';
+        sleepOverlay.classList.toggle('active', currentMode === 'sleep');
+        if (currentMode === 'doodle') setMotionChip('교과서에 몰래 낙서 중 ✏️', true);
+        else if (currentMode === 'snack') setMotionChip('과자 집는 중... 🍿', true);
+        else setMotionChip('꾸벅꾸벅... 😴', true);
+        if (teacherState === 'danger') { triggerCaught(); return; }
+
+        clearInterval(scoreInterval);
+        scoreInterval = setInterval(() => {
+          if (!isHolding || gameState !== 'playing') return;
+          if (teacherState === 'danger') { triggerCaught(); return; }
+          const pts = 5 * combo;
+          score += pts;
+          earnedThisTurn = true;
+          updateHUD();
+          if (currentMode === 'snack') {
+            sfx.crunch();
+            spawnBadge(`${MODES.snack.label}${pts}`, '', 50, 62);
+          } else if (currentMode === 'doodle') {
+            sfx.scribble();
+            // Real permanent pencil marks on open textbook & spiral notebook!
+            const roll = Math.random();
+            const targetSurf = roll < 0.45 ? notebookSurf : (roll < 0.78 ? bookRightSurf : bookLeftSurf);
+            stampDoodleOnSurface(targetSurf);
+            lastDoodleSurf = targetSurf;
+            sessionStats.doodles++;
+            spawnBadge(`${MODES.doodle.label}${pts}`, '', 66, 62);
+          } else {
+            sfx.sleepHum();
+            spawnBadge('Zzz', 'zzz', 50, 56);
+          }
+        }, 200);
+      }
+
+      function stopHolding() {
+        if (!isHolding) return;
+        const wasMode = currentMode;
+        const sleptLong = wasMode === 'sleep' && holdElapsed >= 0.7;
+        isHolding = false;
+        clearInterval(scoreInterval);
+        holdBtn.classList.remove('pressing');
+        holdBtnText.textContent = '꾹 눌러서 딴짓 / 떼서 공부 척 (Space)';
+        pencil.visible = false;
+        heldChip.visible = false;
+        sleepOverlay.classList.remove('active');
+        setMotionChip('', false);
+        eyelidClose = 0;
+        sleepBubble.visible = false;
+        if (sleptLong) sessionStats.naps++;
+
+        if (wasMode === 'doodle' && teacherState === 'warn' && smudgeLastDoodle(lastDoodleSurf)) {
+          sfx.erase();
+          sessionStats.erased++;
+          spawnDeskParticles(new THREE.Vector3(0.14, 0.96, 1.44), '#e2e8f0', 7, 0.01);
+          spawnBadge('쓱싹! 급히 지움', 'amber', 50, 48);
+        } else if (wasMode === 'sleep') {
+          sfx.wakeSnap();
+        } else {
+          sfx.paperRustle();
+        }
+
+        if (gameState !== 'playing') return;
+        if (teacherState === 'warn' && earnedThisTurn) {
+          combo = Math.min(5, combo + 1);
+          const bonus = 15 * combo;
+          score += bonus;
+          earnedThisTurn = false;
+          updateHUD();
+          sfx.safe();
+          spawnBadge(`아슬아슬 세이프! x${combo} (+${bonus})`, 'mint', 50, 40);
+        }
+      }
+
+      holdBtn.addEventListener('pointerdown', startHolding);
+      window.addEventListener('pointerup', stopHolding);
+      window.addEventListener('pointercancel', stopHolding);
+      window.addEventListener('pointermove', (e) => {
+        parallaxX = ((e.clientX / window.innerWidth) - 0.5) * 0.14;
+        parallaxY = ((e.clientY / window.innerHeight) - 0.5) * 0.06;
+      });
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'KeyV' && !e.repeat) {
+          setViewMode(viewMode === 'fp' ? 'tp' : 'fp');
+          return;
+        }
+        if (e.code === 'Space') {
+          e.preventDefault();
+          if (e.repeat) return;
+          if (gameState === 'playing') startHolding();
+          else if (startModal.classList.contains('show') || resultModal.classList.contains('show')) startGame();
+        }
+      });
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'Space') { e.preventDefault(); stopHolding(); }
+      });
+
+      function startGame() {
+        ensureAudio();
+        sfx.bell();
+        clearLoops();
+        score = 0; level = 1; combo = 1;
+        isHolding = false; earnedThisTurn = false;
+        gameState = 'playing';
+        sessionStats = { doodles: 0, erased: 0, chips: 0, naps: 0 };
+        droolCooldown = 0;
+
+        // Keep faint ghost pencil marks from previous attempts on textbook/notebook!
+        bookLeftSurf.reset(true);
+        bookRightSurf.reset(true);
+        notebookSurf.reset(true);
+        bowlChips.forEach(ch => { ch.visible = true; });
+        deskParticles.forEach(p => scene.remove(p.mesh));
+        deskParticles = [];
+
+        if (chalkBoardState) {
+          paintChalkboardBase(chalkBoardState.ctx);
+          chalkBoardState.lineIdx = 0;
+          chalkBoardState.charIdx = 0;
+          chalkBoardState.tex.needsUpdate = true;
+        }
+
+        sleepOverlay.classList.remove('active');
+        pencil.visible = false; heldChip.visible = false;
+        holdBtn.classList.remove('pressing');
+        updateHUD();
+        startModal.classList.remove('show');
+        resultModal.classList.remove('show');
+        enterSafePhase();
+      }
+
+      function triggerCaught() {
+        if (gameState === 'caught') return;
+        gameState = 'caught';
+        isHolding = false;
+        clearLoops();
+        sfx.caught();
+        sleepOverlay.classList.remove('active');
+        pencil.visible = false; heldChip.visible = false;
+        holdBtn.classList.remove('pressing');
+
+        const isNewBest = score > bestScore;
+        if (isNewBest) {
+          bestScore = score;
+          localStorage.setItem('nunchi3d_best', String(bestScore));
+        }
+        updateHUD();
+
+        resScore.textContent = score;
+        resLevel.textContent = `Lv.${level}`;
+        newBestBadge.style.display = isNewBest ? 'inline-block' : 'none';
+        rankChip.textContent = getRankTitle(score);
+        excuseBox.textContent = EXCUSES[Math.floor(Math.random() * EXCUSES.length)];
+        detailStatsRow.innerHTML = [
+          `<span class="detail-stat-chip">✏️ 낙서 ${sessionStats.doodles}회</span>`,
+          `<span class="detail-stat-chip">🧽 지움 ${sessionStats.erased}회</span>`,
+          `<span class="detail-stat-chip">🍿 과자 ${sessionStats.chips}개</span>`,
+          `<span class="detail-stat-chip">😴 숙면 ${sessionStats.naps}회</span>`
+        ].join('');
+        setTimeout(() => resultModal.classList.add('show'), 360);
+      }
+
+      startBtn.addEventListener('click', startGame);
+      retryBtn.addEventListener('click', startGame);
+
+      // =========================================
+      // 12. Animation Loop & Resize Handler
+      // =========================================
+      const clock = new THREE.Clock();
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), 0.05);
+        const t = clock.elapsedTime;
+
+        const now = new Date();
+        const sec = now.getSeconds() + now.getMilliseconds() / 1000;
+        const min = now.getMinutes() + sec / 60;
+        const hr = (now.getHours() % 12) + min / 60;
+        secHand.rotation.z = -(sec / 60) * Math.PI * 2;
+        minHand.rotation.z = -(min / 60) * Math.PI * 2;
+        hourHand.rotation.z = -(hr / 12) * Math.PI * 2;
+
+        peerHeads.forEach(p => {
+          p.g.rotation.x = Math.sin(t * 1.4 + p.phase) * 0.04;
+          p.g.rotation.y = (teacherState === 'danger' ? 0.12 : 0) * (p.phase > 3 ? 1 : -1);
+        });
+
+        teacher.rotation.y += (targetTeacherYaw - teacher.rotation.y) * Math.min(1, dt * 8.5);
+        headGroup.rotation.y += (targetHeadYaw - headGroup.rotation.y) * Math.min(1, dt * 10);
+        torsoGroup.position.y = 0.92 + Math.sin(t * 2.2) * 0.01;
+        if (teacherState === 'safe') {
+          rightArm.rotation.x = -0.95 + Math.sin(t * 5.2) * 0.14;
+          rightArm.rotation.z = Math.cos(t * 3.8) * 0.18;
+          leftArm.rotation.x = -0.35;
+          headGroup.rotation.z = 0;
+          tBrows[0].rotation.z = 0; tBrows[1].rotation.z = 0;
+          tMouth.scale.set(1, 1, 1);
+        } else if (teacherState === 'warn') {
+          rightArm.rotation.x = -0.38;
+          rightArm.rotation.z = 0;
+          headGroup.rotation.z = Math.sin(t * 14) * 0.06;
+          tBrows[0].rotation.z = -0.18; tBrows[1].rotation.z = 0.18;
+          tMouth.scale.set(0.85, 1.1, 1);
+        } else {
+          rightArm.rotation.x = -1.42;
+          rightArm.rotation.z = 0;
+          leftArm.rotation.x = -0.15;
+          headGroup.rotation.z = 0;
+          tBrows[0].rotation.z = -0.32; tBrows[1].rotation.z = 0.32;
+          tMouth.scale.set(0.9, 2.2, 1);
+        }
+
+        let targetFov = teacherState === 'danger' ? 54 : (teacherState === 'warn' ? 58 : 62);
+        let targetCamX = baseCamPos.x + Math.sin(t * 0.8) * 0.012 + parallaxX;
+        let targetCamY = baseCamPos.y + Math.sin(t * 1.4) * 0.01 - parallaxY;
+        let targetCamZ = baseCamPos.z;
+        let targetLookX = 0;
+        let targetLookY = baseCamLook.y;
+        let targetLookZ = baseCamLook.z;
+
+        if (isHolding) {
+          holdElapsed += dt;
+          if (currentMode === 'doodle') {
+            targetCamY -= 0.06;
+            targetLookY -= 0.22;
+            doodleStrokeT += dt * 4.2;
+          } else if (currentMode === 'snack') {
+            snackPhaseTime += dt;
+            const cycle = snackPhaseTime % 1.45;
+            const phase = cycle < 0.42 ? 0 : (cycle < 0.8 ? 1 : (cycle < 1.25 ? 2 : 3));
+            if (phase !== lastSnackPhase) {
+              lastSnackPhase = phase;
+              if (phase === 0) {
+                sfx.bagRustle();
+                bagSquish = 1;
+                setMotionChip('과자 집는 중... 🍿', true);
+              } else if (phase === 2) {
+                sessionStats.chips++;
+                // Hide one chip in the bowl each time you eat one
+                const nextChip = bowlChips.find(ch => ch.visible);
+                if (nextChip) nextChip.visible = false;
+                spawnDeskParticles(new THREE.Vector3(-0.08, 1.15, 1.55), '#f5b041', 6, 0.013);
+                setMotionChip('바삭바삭 냠냠 🍿', true);
+              } else if (phase === 3) {
+                sfx.swallow();
+              }
+            }
+            if (phase === 2) {
+              targetCamY += Math.sin(t * 24) * 0.014;
+              sJaw.scale.y = 1 + Math.abs(Math.sin(t * 22)) * 1.2;
+            } else {
+              sJaw.scale.y = 1;
+            }
+          } else if (currentMode === 'sleep') {
+            if (holdElapsed < 0.7) {
+              const nod = Math.sin((holdElapsed / 0.7) * Math.PI * 2);
+              eyelidClose = Math.min(0.72, (holdElapsed / 0.7) * 0.65 + Math.max(0, nod) * 0.16);
+              targetCamY = 1.42 - holdElapsed * 0.25;
+              targetLookY = 1.15 - holdElapsed * 0.45;
+            } else {
+              eyelidClose = 0.86 + Math.sin(t * 1.2) * 0.05;
+              setMotionChip('쿨쿨 자는 중 😴', true);
+              targetCamY = 1.06 + Math.sin(t * 1.3) * 0.015;
+              targetLookY = 0.68;
+              sleepBubble.visible = viewMode === 'tp';
+              sleepBubble.scale.setScalar(0.75 + Math.sin(t * 1.8) * 0.35);
+              droolCooldown -= dt;
+              if (droolCooldown <= 0) {
+                droolCooldown = 1.4;
+                stampDroolOnTextbook();
+              }
+            }
+          }
+        } else {
+          holdElapsed = 0;
+          eyelidClose += (0 - eyelidClose) * Math.min(1, dt * 10);
+          sJaw.scale.y = 1;
+          sleepBubble.visible = false;
+        }
+
+        if (viewMode === 'fp') {
+          const lidPct = Math.round((1 - eyelidClose) * 102);
+          eyelidTop.style.transform = `translateY(-${lidPct}%)`;
+          eyelidBottom.style.transform = `translateY(${lidPct}%)`;
+        }
+        sLids.forEach(l => { l.scale.y = 0.05 + eyelidClose * 0.95; });
+
+        if (viewMode === 'tp') {
+          // 오른쪽 짝꿍(x: 1.62)에 가리지 않는 복도 대각선 시점으로 이동
+          targetCamX = 0.92 + parallaxX * 0.4;
+          targetCamY = 1.88 - parallaxY * 0.25;
+          targetCamZ = 2.95;
+          targetLookX = 0;
+          targetLookY = 1.15;
+          targetLookZ = -0.65;
+          targetFov = 54;
+        }
+
+        // Subtle bag shrink as chips are eaten + squish bounce
+        const shrink = Math.max(0.78, 1 - sessionStats.chips * 0.02);
+        bagSquish += (0 - bagSquish) * Math.min(1, dt * 8);
+        snackBag.scale.set(shrink + bagSquish * 0.12, shrink - bagSquish * 0.1, shrink + bagSquish * 0.14);
+
+        for (let i = 0; i < deskParticles.length; i++) {
+          const p = deskParticles[i];
+          if (p.settled) continue;
+          p.vy -= 1.8 * dt;
+          p.mesh.position.x += p.vx * dt;
+          p.mesh.position.y += p.vy * dt;
+          p.mesh.position.z += p.vz * dt;
+          if (p.mesh.position.y <= 0.915) {
+            p.mesh.position.y = 0.915;
+            p.settled = true;
+          }
+        }
+
+        camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
+        camera.updateProjectionMatrix();
+        camera.position.x += (targetCamX - camera.position.x) * Math.min(1, dt * 5.5);
+        camera.position.y += (targetCamY - camera.position.y) * Math.min(1, dt * 5.5);
+        camera.position.z += (targetCamZ - camera.position.z) * Math.min(1, dt * 5.5);
+        camera.lookAt(targetLookX, targetLookY, targetLookZ);
+
+        if (isHolding && currentMode === 'sleep') {
+          sTorso.rotation.x += (0.58 - sTorso.rotation.x) * Math.min(1, dt * 5);
+          sHeadGroup.rotation.x += (0.42 - sHeadGroup.rotation.x) * Math.min(1, dt * 5);
+        } else if (isHolding && currentMode === 'doodle') {
+          sTorso.rotation.x += (0.24 - sTorso.rotation.x) * Math.min(1, dt * 8);
+          sHeadGroup.rotation.x += (0.3 - sHeadGroup.rotation.x) * Math.min(1, dt * 8);
+        } else {
+          sTorso.rotation.x += (Math.sin(t * 1.5) * 0.015 - sTorso.rotation.x) * Math.min(1, dt * 8);
+          sHeadGroup.rotation.x += ((teacherState === 'danger' ? -0.06 : 0) - sHeadGroup.rotation.x) * Math.min(1, dt * 8);
+        }
+
+        if (!isHolding) {
+          handLeft.position.lerp(new THREE.Vector3(-0.34, -0.37, -0.56), dt * 10);
+          handRight.position.lerp(new THREE.Vector3(0.34, -0.37, -0.56), dt * 10);
+          textbookGroup.rotation.x += (0.56 - textbookGroup.rotation.x) * Math.min(1, dt * 8);
+        } else if (currentMode === 'snack') {
+          const cycle = snackPhaseTime % 1.45;
+          handLeft.position.lerp(new THREE.Vector3(-0.38, -0.36, -0.56), dt * 10);
+          if (cycle < 0.42) {
+            handRight.position.lerp(new THREE.Vector3(-0.22, -0.32, -0.62), dt * 10);
+            heldChip.visible = true;
+          } else if (cycle < 0.8) {
+            handRight.position.lerp(new THREE.Vector3(0.06, -0.1 + Math.sin(t * 8) * 0.01, -0.42), dt * 10);
+            heldChip.visible = true;
+          } else {
+            handRight.position.lerp(new THREE.Vector3(0.14, -0.22, -0.48), dt * 10);
+            heldChip.visible = false;
+          }
+          textbookGroup.rotation.x += (0.24 - textbookGroup.rotation.x) * Math.min(1, dt * 8);
+        } else if (currentMode === 'doodle') {
+          handLeft.position.lerp(new THREE.Vector3(-0.28, -0.37, -0.54), dt * 10);
+          handRight.position.lerp(new THREE.Vector3(0.24 + Math.sin(doodleStrokeT) * 0.06, -0.32 + Math.cos(doodleStrokeT * 1.4) * 0.025, -0.52), dt * 14);
+          textbookGroup.rotation.x += (0.52 - textbookGroup.rotation.x) * Math.min(1, dt * 8);
+        } else {
+          handLeft.position.lerp(new THREE.Vector3(-0.08, -0.25, -0.44), dt * 8);
+          handRight.position.lerp(new THREE.Vector3(0.08, -0.23, -0.46), dt * 8);
+          textbookGroup.rotation.x += (0.14 - textbookGroup.rotation.x) * Math.min(1, dt * 8);
+        }
+
+        dustMotes.rotation.y += dt * 0.018;
+        dustMotes.position.y = Math.sin(t * 0.4) * 0.07;
+
+        renderer.render(scene, camera);
+      }
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      if (document.readyState === 'complete') animate();
+      else window.addEventListener('load', () => animate());
+    })();
+  </script>
+</body>
+</html>
